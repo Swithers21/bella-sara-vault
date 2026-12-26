@@ -1,0 +1,75 @@
+name: Bella Sara Vault
+
+# Builds the card data, tests the app, and puts it on the website: on every change to main. When eBay is connected (the
+# secrets EBAY_CLIENT_ID and EBAY_CLIENT_SECRET are set), four times a day too, with what's for sale right now.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4,10,16,22 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      go: ${{ steps.need.outputs.go }}
+    steps:
+      - name: Is there anything to do?
+        id: need
+        env:
+          HAS_KEYS: ${{ secrets.EBAY_CLIENT_ID != '' }}
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$HAS_KEYS" != "true" ]; then echo "go=no" >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v7
+        if: steps.need.outputs.go == 'yes'
+      - uses: actions/setup-python@v7
+        if: steps.need.outputs.go == 'yes'
+        with:
+          python-version: "3.12"
+      - name: What's for sale on eBay
+        if: steps.need.outputs.go == 'yes'
+        continue-on-error: true
+        env:
+          EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+          EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+        run: python tools/update_ebay.py
+      - name: The card data
+        if: steps.need.outputs.go == 'yes'
+        run: python tools/build_data.py
+      - name: Tests
+        if: steps.need.outputs.go == 'yes' && github.event_name != 'schedule'
+        run: |
+          pip install playwright
+          CHROME="$(command -v google-chrome)" python -m unittest discover -s tests -v
+      - name: The website's files
+        if: steps.need.outputs.go == 'yes'
+        run: |
+          mkdir site
+          cp -r index.html oauth.html app.css manifest.webmanifest sw.js js vendor fonts icons data site/
+          sed -i "s/bsv-app-1/bsv-app-${GITHUB_SHA::10}/" site/sw.js   # (so every phone takes the new version)
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.need.outputs.go == 'yes'
+        with:
+          path: site
+  deploy:
+    needs: build
+    if: needs.build.outputs.go == 'yes'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.put.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - id: put
+        uses: actions/deploy-pages@v5

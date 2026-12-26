@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bella Sara Vault</title>
+<meta name="description" content="A Bella Sara collection: every card in all 21 sets, what it's worth, set trackers you flip like a binder, and where to buy what's missing.">
+<meta name="theme-color" content="#B5E3F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#00171F" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Bella Vault">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/berkshire-swash-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="vendor/preact.js">
+<link rel="modulepreload" href="js/main.js">
+<link rel="stylesheet" href="app.css">
+<!-- The look chosen in Settings > Appearance (light, dark or the phone's; the theme's colors, kept from last time),
+     before anything is drawn, so it never flashes. The very first time: the Treasures theme's own background. -->
+<script>try{var s=JSON.parse(localStorage.getItem("bsv.look")||"{}"),t=s.theme,c=localStorage.getItem("bsv.lookCss");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(s.text)document.documentElement.dataset.text=s.text;if(s.bars&&s.bars.style==="solid")document.documentElement.dataset.bars="solid";if(!c&&!localStorage.getItem("bsv.look"))c=":root{--acrylic:#B5E3F4}@media (prefers-color-scheme:dark){:root{--acrylic:#00171F}}";if(c){var e=document.createElement("style");e.id="bsv-look";e.textContent=c;document.head.appendChild(e);}}catch(e){}</script>
+</head>
+<body>
+<div id="app"><div class="boot" aria-hidden="true"></div></div>
+<noscript><p class="noscript">Bella Sara Vault needs JavaScript turned on.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

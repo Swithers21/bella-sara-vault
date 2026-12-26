@@ -1,0 +1,20 @@
+{
+  "name": "Bella Sara Vault",
+  "short_name": "Bella Vault",
+  "description": "A Bella Sara collection: every card in all 21 sets, what it's worth, set trackers you flip like a binder, and where to buy what's missing.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#B5E3F4",
+  "theme_color": "#B5E3F4",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Add cards", "url": "./#/add", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "The hunt", "url": "./#/hunt", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Shop", "url": "./#/shop", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]}
+  ]
+}

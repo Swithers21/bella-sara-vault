@@ -1,0 +1,6 @@
+work/
+site/
+__pycache__/
+*.pyc
+data/listings.json
+*.bsvpics
