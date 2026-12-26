@@ -817,3 +817,18 @@ html[data-bg="picture"] #main > :is(p,.hint,.section-h,.worth,.group-h,.order-li
   text-shadow:0 0 3px var(--acrylic),0 0 7px var(--acrylic),0 0 12px var(--acrylic)}
 html[data-bg="picture"] #main > p.hint,html[data-bg="picture"] #main > .section-h .hint,html[data-bg="picture"] :is(.tile-sub,.order-line .hint,#main > p){color:var(--ink-2)}
 html[data-bg="picture"] #main > .btn-row .btn:not(.btn-ink){background:var(--case)}
+/* the code that brings in the pictures and the collection; and the pictures on their way */
+.code-box{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;max-width:420px;margin:0 0 10px}
+.code-box .input{font:600 1.1rem/1.2 var(--semi);letter-spacing:.06em;text-transform:uppercase}
+.code-box .input::placeholder{letter-spacing:.06em;opacity:.55}
+.code-box .hint{grid-column:1 / -1;margin:0;color:var(--loss)}
+.empty .code-box{margin:0 auto 12px;text-align:left}
+.empty .code-box .hint{text-align:center}
+.empty-or{font-size:.95rem}
+.code-shown{font:600 1rem/1 var(--semi);letter-spacing:.05em;color:var(--ink);white-space:nowrap;-webkit-user-select:all;user-select:all}
+.files-note{position:fixed;z-index:9;left:50%;bottom:calc(var(--tab-h) + 12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(340px,calc(100vw - 32px));display:grid;gap:7px;padding:10px 14px 12px;
+  border-radius:14px;background:var(--case);color:var(--ink);box-shadow:var(--shadow);font:600 .9rem/1.2 var(--sans);text-align:center;font-variant-numeric:tabular-nums}
+@media (min-width:900px){.files-note{bottom:20px;margin-left:44px}}
+/* (a message sits above the pictures' progress) */
+.files-note ~ .toast{bottom:calc(var(--tab-h) + 88px + env(safe-area-inset-bottom))}
+@media (min-width:900px){.files-note ~ .toast{bottom:92px}}

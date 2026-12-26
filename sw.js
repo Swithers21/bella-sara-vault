@@ -1,9 +1,9 @@
 // Bella Sara Vault works offline once opened, and opens instantly: its own files come from the copy kept here. A new
 // version of the app is a new APP name below (the website's build puts one in): the browser sees this file changed, fetches every file of the new version
 // together, and switches to it whole (never half old, half new). The card list is kept by version. The card pictures
-// (js/pics.js) are never on the website: they're brought in from your own picture file and handed out from here.
+// (js/pics.js) are only on the website locked (js/locked.js): opened on this device, they're handed out from here.
 const APP = "bsv-app-1", DATA = "bsv-data", PICS = "bsv-pics";
-const FILES = ["./", "index.html", "app.css", "manifest.webmanifest", "js/backup.js", "js/data.js", "js/looks.js", "js/main.js",
+const FILES = ["./", "index.html", "app.css", "manifest.webmanifest", "js/backup.js", "js/data.js", "js/google.js", "js/locked.js", "js/looks.js", "js/main.js",
   "js/nav.js", "js/photos.js", "js/pics.js", "js/scan.js", "js/scroll.js", "js/shops.js", "js/store.js", "js/sync.js",
   "js/ui.js", "js/screens/add.js", "js/screens/appearance.js", "js/screens/binder.js", "js/screens/card.js",
   "js/screens/cards.js", "js/screens/filters.js", "js/screens/hunt.js", "js/screens/insights.js",
@@ -29,7 +29,7 @@ self.addEventListener("fetch", e => {
   const scope = new URL(self.registration.scope).pathname;
   if (!url.pathname.startsWith(scope)) return;
   const path = url.pathname.slice(scope.length);
-  if (path === "data/version.json" || path === "oauth.html") return;   // (always asked fresh)
+  if (path === "data/version.json" || path === "oauth.html" || path.startsWith("locked/")) return;   // (always asked fresh)
   if (path.startsWith("pics/")) { e.respondWith(picture(req)); return; }
   if (path.startsWith("data/")) { e.respondWith(dataFile(req, url)); return; }
   e.respondWith(appFile(req));

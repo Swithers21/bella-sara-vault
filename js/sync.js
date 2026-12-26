@@ -1,4 +1,5 @@
-// Sync between your devices , through one file in your Google Drive, "Bella Sara Vault sync.json".
+// Sync between your devices, through one file in the Google Drive you sign in to, "Bella Sara Vault sync.json". Whoever's Google
+// account it is, the collection is kept in their own Drive; each device signed in to that account has the same one.
 // Bella Sara Vault can only see files it made itself there (Google's "drive.file" access). Each record (a copy of a card,
 // a set, a want, a value) keeps the newest of the two devices' versions, and a removal on one device removes it
 // on the other. Your own device always keeps its records, so a sync never loses anything. Your own photos of cards
@@ -7,16 +8,17 @@
 // Google's sign-in lasts an hour; when it runs out, Bella Sara Vault signs back in by itself (see "signing back in by itself").
 import {useState, useEffect} from "./ui.js";
 import {db, everything, takeIn, STORE_NAMES, sharedSettings, takeInSettings, newerHere, takeInWorth, worthNewerHere, onEdit} from "./store.js";
-import {toSend, sent, toFetch, fetched, toTrash, trashDone} from "./photos.js";
+import {toSend, sent, toFetch, fetched, toTrash, trashDone, sendAgain} from "./photos.js";
+import {CLIENT_ID} from "./google.js";
 import {scroller, pageY, pageTo} from "./scroll.js";
 
-const CLIENT_ID = "923006208047-15uv7rnc6a9srn2s8uqlbopfdr5hhuv5.apps.googleusercontent.com";   // (the same Google project as Card Vault; not a secret)
+const LAST_KEY = "bsv.google.lastAccount";      // the account this device last synced with
 const TOKEN_KEY = "bsv.google.gdriveToken", STATE_KEY = "bsv.google.gdriveState", PENDING_KEY = "bsv.google.gdrivePending";
 const SILENT_KEY = "bsv.google.gdriveSilent";    // the last quiet sign-in, and the last that didn't work: {at, failedAt, state}
 const SIGNING_KEY = "bsv.google.gdriveSigningIn"; // when a sign-in window was opened (cleared when it's done)
 const AUTO_KEY = "bsv.autoSignIn";               // false: don't sign back in by itself (on this device)
 const BACK_KEY = "bsv.returnTo";                 // (this tab only) where you were before a quiet sign-in: {hash, y, at}
-const LINK_KEY = "bsv.sync";                     // {on, fileId, last}
+const LINK_KEY = "bsv.sync";                     // {on, fileId, last, who (the account's email, to show)}
 const FILE = "Bella Sara Vault sync.json";
 const FOLDER = "Bella Sara Vault photos", FOLDER_KEY = "bsv.photoFolder", FOLDER_TYPE = "application/vnd.google-apps.folder";
 const API = "https://www.googleapis.com/drive/v3/", UPLOAD = "https://www.googleapis.com/upload/drive/v3/";
@@ -32,26 +34,27 @@ const newState = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b 
 // nothing (prompt=none), told which account to use (in case you're signed in to more than one)
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const NONCE_KEY = "bsv.google.gdriveNonce", ACCOUNT_KEY = "bsv.google.gdriveAccount";
-const authUrl = (state, silent) => {
+const accountNow = () => { try { const a = localStorage.getItem(ACCOUNT_KEY); return a && /^\d{1,40}$/.test(a) ? a : null; } catch (e) { return null; } };
+const authUrl = (state, silent, choose) => {
   const params = new URLSearchParams({client_id: CLIENT_ID, redirect_uri: new URL("oauth.html", document.baseURI).href,
     response_type: "token", scope: DRIVE_SCOPE, include_granted_scopes: "true", state});
   if (silent) {
     params.set("prompt", "none");
-    let account = null;
-    try { account = localStorage.getItem(ACCOUNT_KEY); } catch (e) { /* ignore */ }
-    if (account && /^\d{1,40}$/.test(account)) params.set("login_hint", account);
+    if (accountNow()) params.set("login_hint", accountNow());
   } else {
     const nonce = newState();
     try { localStorage.setItem(NONCE_KEY, nonce); } catch (e) { /* (then it's just not kept) */ }
     params.set("response_type", "token id_token");
     params.set("scope", DRIVE_SCOPE + " openid");
     params.set("nonce", nonce);
+    // (the first time, or changing accounts: Google asks which one; after that, straight to the same one)
+    if (choose || !accountNow()) params.set("prompt", "select_account"); else params.set("login_hint", accountNow());
   }
   return "https://accounts.google.com/o/oauth2/v2/auth?" + params;
 };
 
 // what the screen shows: off, syncing, on (last synced), paused (sign in again), trouble (try again)
-let status = {state: read(LINK_KEY, {}).on ? "on" : "off", last: read(LINK_KEY, {}).last || null, error: null};
+let status = {state: read(LINK_KEY, {}).on ? "on" : "off", last: read(LINK_KEY, {}).last || null, who: read(LINK_KEY, {}).who || "", error: null};
 const subs = new Set();
 const setStatus = s => { status = Object.assign({}, status, s); subs.forEach(f => f()); };
 export function useSync() {
@@ -61,11 +64,11 @@ export function useSync() {
 }
 
 // ---------- signing in (straight from a tap: it opens a window) ----------
-export function signIn() {
+export function signIn(choose) {
   const state = newState();
   const before = (read(TOKEN_KEY, {}) || {}).token || "";
   try { localStorage.setItem(STATE_KEY, state); } catch (e) { /* (sign-in can't finish) */ }
-  const url = authUrl(state, false);
+  const url = authUrl(state, false, choose === true);
   keep(LINK_KEY, Object.assign(read(LINK_KEY, {}), {on: true}));
   const win = window.open(url, "bsv-google", "popup,width=480,height=680");
   if (!win) {   // (no separate window allowed: sign in in this one; the sign-in page comes back here)
@@ -87,7 +90,7 @@ export function signIn() {
       try { if (ch) ch.close(); } catch (e) { /* closed */ }
       try { localStorage.removeItem(SIGNING_KEY); } catch (e) { /* ignore */ }
       resolve(ok);
-      if (ok) syncNow();
+      if (ok) { const l = read(LINK_KEY, {}); if (accountNow() !== read(LAST_KEY, null)) delete l.who; keep(LINK_KEY, l); syncNow(); }
     };
     const onStore = e => { if (e.key === TOKEN_KEY && fresh()) finish(true); };
     addEventListener("storage", onStore);
@@ -99,10 +102,27 @@ export function signIn() {
 export function turnOff() {
   keep(LINK_KEY, {on: false});
   try { localStorage.removeItem(ACCOUNT_KEY); } catch (e) { /* ignore */ }
-  setStatus({state: "off", last: null, error: null});
+  try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
+  setStatus({state: "off", last: null, who: "", error: null});
 }
 
 // ---------- Drive ----------
+// signed in to another Google account than last time: a different Drive, with files of its own. What's on this device
+// goes into it (and what's there comes here)
+function sameAccount() {
+  const was = read(LAST_KEY, null), is = accountNow();
+  if (is && was && was !== is) {
+    keep(LINK_KEY, {on: true});
+    try { localStorage.removeItem(FOLDER_KEY); } catch (e) { /* ignore */ }
+    missing.clear();
+    sendAgain();
+  }
+  if (is) keep(LAST_KEY, is);
+}
+// whose Drive it is, to show in Settings
+async function whose(t) {
+  try { const r = await drive(API + "about?fields=user(emailAddress)", {}, t); return r.ok ? ((await r.json()).user || {}).emailAddress || "" : ""; } catch (e) { return ""; }
+}
 async function drive(path, opts, t) {
   const r = await fetch(path, Object.assign({}, opts, {headers: Object.assign({Authorization: "Bearer " + t}, (opts && opts.headers) || {})}));
   if (r.status === 401 || r.status === 403) {
@@ -220,6 +240,7 @@ export function syncNow() {
     if (!t) { wanted = true; setStatus({state: "paused"}); return; }
     setStatus({state: "syncing", error: null});
     try {
+      sameAccount();
       await sendPhotos(t);
       const id = await findFile(t);
       let remote = null;
@@ -248,9 +269,11 @@ export function syncNow() {
       await fetchPhotos(t);
       await trashPhotos(t);
       const last = new Date().toISOString();
-      keep(LINK_KEY, {on: true, fileId, last});
+      const who = read(LINK_KEY, {}).who || await whose(t);
+      if (!read(LINK_KEY, {}).on) return;   // (turned off meanwhile)
+      keep(LINK_KEY, {on: true, fileId, last, who});
       wanted = false;
-      setStatus({state: "on", last, error: null});
+      setStatus({state: "on", last, who, error: null});
     } catch (e) {
       if (e.signedOut) wanted = true;
       setStatus(e.signedOut ? {state: "paused"} : {state: "trouble", error: e.message || String(e)});

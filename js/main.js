@@ -10,6 +10,7 @@ import {SettingsScreen} from "./screens/settings.js";
 import {startSync} from "./sync.js";
 import {startPhotos} from "./photos.js";
 import {startPics} from "./pics.js";
+import {startFiles, useFiles} from "./locked.js";
 import {CardsScreen} from "./screens/cards.js";
 import {AddScreen} from "./screens/add.js";
 import {CardScreen} from "./screens/card.js";
@@ -67,6 +68,13 @@ function themeFor(r) {
   return null;
 }
 
+// the card pictures on their way in: how far along, out of the way
+function FilesNote() {
+  const f = useFiles();
+  if (f.state !== "getting") return null;
+  return html`<div class="files-note" role="status"><span>Getting the card pictures: ${f.done.toLocaleString()} of ${f.of.toLocaleString()}</span><span class="bar"><i style=${"width:" + 100 * f.done / f.of + "%"}></i></span></div>`;
+}
+
 function App() {
   const r = useRoute();
   const store = useDb();
@@ -82,13 +90,14 @@ function App() {
       ${TABS.map(([k, label]) => html`<a class="tab" href=${"#/" + k} aria-current=${tab === k ? "page" : null}><${Icon} name=${k}/>${label}${k === "hunt" && deals.length
         ? html`<span class="tab-badge" aria-label=${plural(deals.length, "want") + " at your price"}>${deals.length}</span>` : null}</a>`)}
     </nav>
+    <${FilesNote}/>
     <${Toasts}/>
   </div>`;
 }
 
 // ---------- start ----------
 startPics();
-load().then(startPhotos).then(startSync);
+load().then(startPhotos).then(() => { startFiles(); return startSync(); });
 // (for checking the app: its storage and data, from the browser's console or a test)
 import * as store from "./store.js";
 import * as data from "./data.js";
@@ -98,7 +107,8 @@ import * as looks from "./looks.js";
 import * as shops from "./shops.js";
 import * as pics from "./pics.js";
 import * as backup from "./backup.js";
-window.bsv = {store, data, sync, photos, looks, shops, pics, backup};
+import * as locked from "./locked.js";
+window.bsv = {store, data, sync, photos, looks, shops, pics, backup, locked};
 keepPageStill();
 trackSpots();
 startLook();

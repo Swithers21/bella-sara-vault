@@ -26,6 +26,9 @@ export async function takeFile(file, onStep) {
   if (await isPictureFile(file)) return plural(await takePictures(file, onStep), "card picture") + " added";
   let o = null;
   try { o = JSON.parse(await file.text()); } catch (e) { /* (below) */ }
+  return takeCollection(o);
+}
+export function takeCollection(o) {
   if (!o || o.app !== APP || !o.stores) throw new Error("That isn't a Bella Sara Vault file.");
   const said = [], words = {items: "card", lists: "set or checklist", wants: "want", values: "value", finds: "saved listing"};
   for (const s of STORE_NAMES) {

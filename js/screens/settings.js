@@ -7,7 +7,8 @@ import {back} from "../nav.js";
 import {readLook, setLook} from "../looks.js";
 import {lookName} from "./appearance.js";
 import {signIn, turnOff, syncNow, useSync, autoSignIn, setAutoSignIn, turnedDown} from "../sync.js";
-import {picCount, dropPictures} from "../pics.js";
+import {picCount} from "../pics.js";
+import {useFiles, unlock, tidyCode, dropFiles, carryOn} from "../locked.js";
 import {saveBackup, takeFile} from "../backup.js";
 
 const TEXT = [["smaller", "Smaller"], ["normal", "Normal"], ["larger", "Larger"], ["largest", "Largest"]];
@@ -33,11 +34,27 @@ export function useBringIn() {
   };
 }
 
+// typing the code that brings in the pictures and the collection
+export function CodeBox({ink}) {
+  const [code, setCode] = useState(""), [busy, setBusy] = useState(false), [bad, setBad] = useState("");
+  const go = async e => {
+    e.preventDefault();
+    if (busy || !code.trim()) return;
+    setBusy(true); setBad("");
+    try { toast(await unlock(code)); setCode(""); } catch (x) { setBad(x && x.message ? x.message : "That didn't work. Try again."); }
+    setBusy(false);
+  };
+  return html`<form class="code-box" onSubmit=${go}>
+    <input class="input" value=${code} aria-label="Your code" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" onInput=${e => { setCode(e.target.value); setBad(""); }} onBlur=${() => setCode(tidyCode(code))}/>
+    <button class=${"btn" + (ink ? " btn-ink" : "")} type="submit" disabled=${busy || !code.trim()}>${busy ? "Opening…" : "Unlock"}</button>
+    ${bad ? html`<p class="hint" role="alert">${bad}</p>` : null}</form>`;
+}
+
 export function SettingsScreen() {
   const [look, setL] = useState(readLook);
   const data = useDataInfo();
   useDb();
-  const bring = useBringIn(), pics = picCount();
+  const bring = useBringIn(), pics = picCount(), files = useFiles();
   const text = k => { setLook({text: k}); setL(readLook()); };
   return html`
     <header class="top"><button class="icon-btn back" type="button" onClick=${() => back("cards")} aria-label="Back"><${Icon} name="back"/></button><h1>Settings</h1></header>
@@ -48,10 +65,13 @@ export function SettingsScreen() {
     <div class="seg" role="group" aria-label="Text size">${TEXT.map(([k, l]) => html`<button type="button" class="chip" aria-pressed=${(look.text || "normal") === k} onClick=${() => text(k)}>${l}</button>`)}</div>
 
     <section class="section-h"><h2>Your files</h2><span class="hint">${pics ? plural(pics, "card picture").replace(/^\d+/, n => (+n).toLocaleString()) : "No card pictures yet"}</span></section>
-    <p class="hint" style="margin-top:0">${pics ? "The card pictures are on this device only. Bring in the picture file once on each device you use."
-      : "Bring in “Bella Sara card pictures.bsvpics” to see every card. The pictures stay on this device and work offline."} A collection file or a backup comes in the same way, and never replaces anything newer.</p>
-    <div class="btn-row">${bring.button("Bring in a file", !pics)}<button class="btn" type="button" onClick=${saveBackup}><${Icon} name="up"/>Save a backup</button>
-      ${pics ? html`<button class="btn btn-quiet" type="button" onClick=${async () => { await dropPictures(); toast("Card pictures removed from this device"); }}>Remove the pictures</button>` : null}</div>
+    ${files.state === "getting" ? html`<p class="hint" style="margin-top:0">The card pictures are on their way. You can use the app meanwhile.</p>`
+      : files.state === "trouble" ? html`<p class="hint" style="margin-top:0" role="alert">The rest of the card pictures didn't come through: ${files.error} <button class="link" type="button" onClick=${() => carryOn()}>Try again</button></p>` : null}
+    ${files.code ? html`<p class="hint" style="margin-top:0">Your code is <b class="code-shown">${files.code}</b>. Type it on another phone or computer to bring in the pictures there; with sync on, that happens by itself.</p>`
+      : html`<p class="hint" style="margin-top:0">Your code brings in every card picture and your collection.</p><${CodeBox} ink=${!pics}/>`}
+    <p class="hint">Everything works offline once it's here. A backup or a picture file can be brought in too, and never replaces anything newer.</p>
+    <div class="btn-row">${files.code && !pics && files.state !== "getting" ? html`<button class="btn" type="button" onClick=${() => { unlock(files.code).then(toast, e => toast(e.message)); }}><${Icon} name="image"/>Get the pictures</button>` : null}${bring.button("Bring in a file")}<button class="btn" type="button" onClick=${saveBackup}><${Icon} name="up"/>Save a backup</button>
+      ${pics ? html`<button class="btn btn-quiet" type="button" onClick=${async () => { await dropFiles(); toast("Card pictures removed from this device"); }}>Remove the pictures</button>` : null}</div>
     ${bring.status}
     <${SyncSection}/>
     <section class="section-h"><h2>Values and listings</h2></section>
@@ -68,21 +88,22 @@ function SyncSection() {
   const when = st.last ? new Date(st.last).toLocaleString("en-US", {dateStyle: "medium", timeStyle: "short"}) : "";
   const auto = autoSignIn(), down = auto && turnedDown();
   const words = {
-    off: "Keep the collection the same on every phone and computer that signs in with the same Google account. The app can only see the files it makes in that Drive.",
+    off: "Sign in with the Google account whose Drive should keep this collection, and use the same one on each of your devices. The app can only see the files it makes there.",
     syncing: "Syncing…",
-    on: "On. Last synced " + when + ". Changes go across a few seconds after you make them, and come in when you open the app." + (auto ? " Google's sign-in lasts an hour; the app renews it by itself." : ""),
+    on: (st.who ? "Kept in " + st.who + "'s Google Drive." : "On.") + " Last synced " + when + ". Changes go across a few seconds after you make them, and come in when you open the app." + (auto ? " Google's sign-in lasts an hour; the app renews it by itself." : ""),
     paused: down ? "Paused: Google wants you to sign in again yourself this time. Nothing is lost meanwhile; it catches up."
       : auto ? "Paused: Google's sign-in ran out (it lasts an hour). The app signs back in by itself when you come back to it; or sign in again now. Nothing is lost meanwhile."
       : "Paused: Google's sign-in lasts an hour, so sign in again to carry on. Nothing is lost meanwhile; it catches up.",
     trouble: "Couldn't sync just now (" + (st.error || "no connection") + "). It tries again by itself."
   }[st.state];
-  return html`<section class="section-h"><h2>Sync between devices</h2></section>
+  return html`<section class="section-h"><h2>Google Drive</h2></section>
     <p class="hint" style="margin-top:0" role="status">${words}</p>
     <div class="btn-row" style="margin-top:8px">
-      ${st.state === "off" ? html`<button class="btn" type="button" onClick=${() => signIn()}>Turn on sync with Google Drive</button>`
+      ${st.state === "off" ? html`<button class="btn" type="button" onClick=${() => signIn()}>Sign in with Google</button>`
         : st.state === "paused" ? html`<button class="btn btn-ink" type="button" onClick=${() => signIn()}>Sign in again</button>`
         : html`<button class="btn" type="button" disabled=${st.state === "syncing"} onClick=${() => syncNow()}>Sync now</button>`}
-      ${st.state !== "off" ? html`<button class="btn btn-quiet" type="button" onClick=${turnOff}>Turn off sync</button>` : null}
+      ${st.state !== "off" ? html`<button class="btn btn-quiet" type="button" disabled=${st.state === "syncing"} onClick=${() => signIn(true)}>Use a different account</button>
+        <button class="btn btn-quiet" type="button" onClick=${turnOff}>Sign out</button>` : null}
     </div>
     ${st.state !== "off" ? html`<label class="check" style="margin-top:12px"><input type="checkbox" checked=${auto} onChange=${e => setAutoSignIn(e.target.checked)}/>
       <span>Sign back in to Google by itself<br/><small class="hint">When the hour-long sign-in runs out: a quick trip to Google and back, with nothing to tap</small></span></label>` : null}`;

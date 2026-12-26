@@ -7,7 +7,7 @@ import {db as store, useDb, noteWorth, setSetting} from "../store.js";
 import {moveCopies, placeKey} from "./card.js";
 import {PlacePicker} from "./add.js";
 import {useProducts, copyValue, useDataInfo, bySet, inSet, rarityRank} from "../data.js";
-import {useBringIn} from "./settings.js";
+import {CodeBox} from "./settings.js";
 import {faceOf} from "../looks.js";
 import {FilterSheet, applyFilters, activeChips, filterCount} from "./filters.js";
 import {useSync, signIn} from "../sync.js";
@@ -264,7 +264,6 @@ export function Tile({o}) {
 }
 
 function EmptyCollection() {
-  const bring = useBringIn();
   return html`<div class="empty">
     <div class="empty-fan" aria-hidden="true">
       <div class="sleeve foil foil-rainbow" style="transform:translateX(-50%) rotate(-12deg) translateX(-34px)"><span class="face" style=${faceOf("royalty").style}><span class="face-win"></span></span></div>
@@ -272,8 +271,9 @@ function EmptyCollection() {
       <div class="sleeve foil foil-rainbow" style="transform:translateX(-50%)"><span class="face" style=${faceOf("treasures").style}><span class="face-win"></span></span></div>
     </div>
     <h2>Start your collection</h2>
-    <p>Check cards off in a set, or find one by its name. Moving in from the tracker? Bring in your collection file, then your picture file.</p>
-    <div class="btn-row" style="justify-content:center"><a class="btn btn-ink" href="#/sets"><${Icon} name="sets"/>Open a set</a>${bring.button("Bring in a file")}</div>
-    ${bring.status}
+    <p>Have a code? Type it here and your cards and every picture come in by themselves.</p>
+    <${CodeBox} ink/>
+    <p class="empty-or">Used it on another device? <button class="link" type="button" onClick=${() => signIn()}>Sign in with Google</button> instead.</p>
+    <div class="btn-row" style="justify-content:center"><a class="btn" href="#/sets"><${Icon} name="sets"/>Start from nothing</a></div>
   </div>`;
 }

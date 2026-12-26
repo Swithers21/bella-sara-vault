@@ -11,17 +11,21 @@ from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import sync_playwright
 
-from helpers import BLUE, RED, collection, launch, picture_file, site
+from helpers import BLUE, RED, ROOT, collection, launch, picture_file, site
+
+import sys
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import lock_files  # noqa: E402
 
 PHONE, DUO, PC = (393, 852), (673, 957), (1440, 900)
 
 
 class App(unittest.TestCase):
-    listings = None
+    listings = locked = None
 
     @classmethod
     def setUpClass(cls):
-        cls.url, cls.stop = site(cls.listings)
+        cls.url, cls.stop = site(cls.listings, cls.locked)
         cls.pw = sync_playwright().start()
         cls.browser = launch(cls.pw)
 
@@ -489,12 +493,14 @@ class Old(App):
 
 class FakeDrive:
     """Google Drive's files API, the few calls the app makes."""
-    def __init__(self):
-        self.files, self.n = {}, 0
+    def __init__(self, who="her@example.com"):
+        self.files, self.n, self.who = {}, 0, who
 
     def handle(self, route, request):
         u = urlparse(request.url)
         q = parse_qs(u.query)
+        if u.path == "/drive/v3/about":
+            return route.fulfill(json={"user": {"emailAddress": self.who}})
         m = re.match(r"^/(upload/)?drive/v3/files/?([^/?]*)$", u.path)
         if not m:
             return route.fulfill(json={})
@@ -508,11 +514,15 @@ class FakeDrive:
             if q.get("alt") == ["media"]:
                 return route.fulfill(body=self.files[fid]["content"], content_type="application/json")
             return route.fulfill(json={"id": fid, "trashed": False})
+        if request.method == "POST" and not upload:
+            self.n += 1
+            self.files["f%d" % self.n] = {"name": json.loads(request.post_data)["name"], "content": ""}
+            return route.fulfill(json={"id": "f%d" % self.n})
         if request.method == "PATCH" and upload:
             self.files[fid]["content"] = request.post_data
             return route.fulfill(json={"id": fid})
         if request.method == "POST" and upload:
-            parts = [x for x in re.split(r"--[a-z]+[a-z0-9]+(?:--)?\r\n|--[a-z]+[a-z0-9]+--", request.post_data) if x.strip()]
+            parts = [x for x in re.split(r"--bsv[a-z0-9]+(?:--)?(?:\r\n)?", request.post_data_buffer.decode("latin-1")) if x.strip()]
             self.n += 1
             fid = "f%d" % self.n
             self.files[fid] = {"name": json.loads(parts[0].split("\r\n\r\n", 1)[1])["name"], "content": parts[1].split("\r\n\r\n", 1)[1].rstrip("\r\n")}
@@ -521,11 +531,11 @@ class FakeDrive:
 
 
 class Sync(App):
-    def device(self, drive):
+    def device(self, drive, **more):
         def setup(c):
             c.add_init_script("""localStorage.setItem('bsv.google.gdriveToken', JSON.stringify({token: 'tok', expiresAt: Date.now() + 36e5})); if (!localStorage.getItem('bsv.sync')) localStorage.setItem('bsv.sync', JSON.stringify({on: true}));""")
             c.route("https://www.googleapis.com/**", drive.handle)
-        p = self.open(setup=setup)
+        p = self.open(setup=setup, **more)
         p.evaluate("() => bsv.sync.syncNow()")
         return p
 
@@ -543,6 +553,150 @@ class Sync(App):
         self.assertEqual(sorted(self.db(hers, "items.map(x => x.pid)")), [9001, 9003])
         self.assertEqual(self.db(hers, "lists.map(x => x.view)"), ["flip"])
         self.assertEqual([f["name"] for f in drive.files.values()], ["Bella Sara Vault sync.json"])
+
+
+CODE = "K7QM-4TXN-9RWP"
+
+
+def locked_files(folder):
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "t.bsvpics")
+        picture_file(f, [(9001 + i, BLUE if i % 2 else RED, 0) for i in range(60)])
+        was, lock_files.PART = lock_files.PART, 2000   # (a few small parts)
+        try:
+            lock_files.lock(f, json.dumps(collection({9001: 1, 9002: 3}, lists=[{"id": "s9", "kind": "set", "setId": 9, "name": "Treasures", "skip": [], "follow": True, "mod": 1}])).encode(), CODE, folder)
+        finally:
+            lock_files.PART = was
+
+
+class Code(App):
+    locked = staticmethod(locked_files)
+
+    def test_the_code_brings_everything_in(self):
+        p = self.open(helper=True)
+        box = p.locator(".code-box input")
+        box.fill("k7qm 4txn 9rwx")
+        p.click(".code-box button")
+        p.wait_for_selector("[role=alert]")
+        self.assertIn("isn't right", p.inner_text("[role=alert]"))
+        self.assertEqual(self.db(p, "items.length"), 0)
+        box.fill("k7qm4txn9rwp")   # (small letters, no dashes)
+        p.click(".code-box button")
+        p.wait_for_selector(".worth-value")
+        self.assertIn("4 cards", p.inner_text("#main"))
+        p.wait_for_function("bsv.pics.picCount() === 60")
+        self.go(p, "#/set/s9", ".pocket img")
+        p.wait_for_function("document.querySelector('.pocket img').naturalWidth === 60")
+        self.go(p, "#/settings", ".code-shown")
+        self.assertEqual(p.inner_text(".code-shown"), CODE)
+        # a card taken out stays out, and nothing is fetched twice
+        asked = []
+        p.on("request", lambda r: asked.append(r.url) if ".bin" in r.url else None)
+        p.evaluate("() => { bsv.store.remove('items', 'start-9001'); }")
+        p.reload()
+        p.wait_for_function("window.bsv && bsv.store.db.loaded && bsv.pics.picCount() === 60")
+        p.wait_for_timeout(500)
+        self.assertEqual((self.db(p, "items.map(x => x.pid)"), asked), ([9002], []))
+
+    def test_a_lost_connection_carries_on_where_it_was(self):
+        p = self.open(helper=True)
+        n = [0]
+
+        def some(route):
+            n[0] += 1
+            route.abort() if n[0] > 1 else route.continue_()
+        p.route("**/locked/part*.bin", some)
+        p.fill(".code-box input", CODE)
+        p.click(".code-box button")
+        p.wait_for_function("bsv.pics.picCount() > 0")
+        self.go(p, "#/settings", "[role=alert]")
+        got = p.evaluate("bsv.pics.picCount()")
+        self.assertTrue(0 < got < 60)
+        p.unroute("**/locked/part*.bin")
+        asked = []
+        p.on("request", lambda r: asked.append(r.url) if "part" in r.url else None)
+        p.locator("[role=alert] button").click()
+        p.wait_for_function("bsv.pics.picCount() === 60")
+        self.assertFalse([u for u in asked if "part01" in u])
+
+    def test_taking_the_pictures_away_and_getting_them_back(self):
+        p = self.open(helper=True)
+        p.fill(".code-box input", CODE)
+        p.click(".code-box button")
+        p.wait_for_function("bsv.pics.picCount() === 60")
+        self.go(p, "#/settings", ".code-shown")
+        p.click("text=Remove the pictures")
+        p.wait_for_function("bsv.pics.picCount() === 0")
+        p.reload()
+        p.wait_for_function("window.bsv && bsv.store.db.loaded")
+        p.wait_for_timeout(600)
+        self.assertEqual(p.evaluate("bsv.pics.picCount()"), 0)
+        p.click("text=Get the pictures")
+        p.wait_for_function("bsv.pics.picCount() === 60")
+        # cleared by the phone itself: they come back without asking
+        p.evaluate("() => caches.delete('bsv-pics')")
+        p.reload()
+        p.wait_for_function("window.bsv && bsv.store.db.loaded")
+        p.wait_for_function("caches.open('bsv-pics').then(c => c.keys()).then(k => k.length === 60)")
+
+    def test_the_locked_files_say_nothing_without_the_code(self):
+        with tempfile.TemporaryDirectory() as d:
+            locked_files(d)
+            for f in os.listdir(d):
+                with open(os.path.join(d, f), "rb") as h:
+                    b = h.read()
+                for word in (b"RIFF", b"WEBP", b"items", b"Treasures", b"BSVPICS", CODE.encode(), CODE.replace("-", "").encode()):
+                    self.assertNotIn(word, b, f)
+
+
+class Hers(Sync):
+    locked = staticmethod(locked_files)
+
+    def test_a_second_device_only_signs_in(self):
+        drive = FakeDrive()
+        first = self.device(drive)
+        first.fill(".code-box input", CODE)
+        first.click(".code-box button")
+        first.wait_for_selector(".worth-value")
+        first.evaluate("() => bsv.sync.syncNow()")
+        second = self.device(drive, helper=True)
+        second.wait_for_function("bsv.pics.picCount() === 60")
+        self.assertEqual(sorted(self.db(second, "items.map(x => [x.pid, x.qty])")), [[9001, 1], [9002, 3]])
+        self.go(second, "#/settings", ".code-shown")
+        self.assertIn("Kept in her@example.com's Google Drive", second.inner_text("#main"))
+
+    def test_changing_to_her_own_account(self):
+        his, hers = FakeDrive("his@example.com"), FakeDrive("her@example.com")
+        now = [his]
+
+        def setup(c):
+            c.add_init_script("""if (!localStorage.getItem('bsv.sync')) { localStorage.setItem('bsv.google.gdriveAccount', '111'); localStorage.setItem('bsv.sync', JSON.stringify({on: true})); localStorage.setItem('bsv.google.gdriveToken', JSON.stringify({token: 'his', expiresAt: Date.now() + 36e5})); }""")
+            c.route("https://www.googleapis.com/**", lambda r, q: now[0].handle(r, q))
+        p = self.open(setup=setup, start={9001: 1})
+        p.evaluate("""async b => { const blob = await (await fetch('data:image/webp;base64,' + b)).blob(); bsv.photos.savePhoto({id: 9001, number: '1/55'}, blob); await bsv.sync.syncNow(); }""", __import__("base64").b64encode(BLUE).decode())
+        self.go(p, "#/settings", ".btn-row")
+        self.assertIn("Kept in his@example.com's", p.inner_text("#main"))
+        self.assertEqual(len(his.files), 3)   # (the collection, the photos' folder, a photo)
+        before = json.dumps({k: v["name"] for k, v in his.files.items()})
+        # the sign-in window: Google is asked to let her choose, and comes back with her account
+        with p.expect_popup() as pop:
+            p.route("https://accounts.google.com/**", lambda r: r.abort())
+            p.context.route("https://accounts.google.com/**", lambda r: r.fulfill(body="<p>Google</p>", content_type="text/html"))
+            p.click("text=Use a different account")
+        pop.value.wait_for_load_state()
+        q = parse_qs(urlparse(pop.value.url).query)
+        self.assertEqual((q["prompt"], q["redirect_uri"]), (["select_account"], [self.url + "oauth.html"]))
+        now[0] = hers
+        p.evaluate("""() => { localStorage.setItem('bsv.google.gdriveAccount', '222'); localStorage.setItem('bsv.google.gdriveToken', JSON.stringify({token: 'hers', expiresAt: Date.now() + 36e5})); }""")
+        p.wait_for_function("document.querySelector('#main').innerText.includes(\"Kept in her@example.com's\")")
+        self.assertEqual(sorted(f["name"] for f in hers.files.values()), ["Bella Sara Vault photo 1/55.jpg", "Bella Sara Vault photos", "Bella Sara Vault sync.json"])
+        self.assertEqual(json.dumps({k: v["name"] for k, v in his.files.items()}), before)
+        saved = json.loads(next(f["content"] for f in hers.files.values() if f["name"].endswith("sync.json")))
+        self.assertEqual([x["pid"] for x in saved["stores"]["items"]], [9001])
+        # signed out: nothing on this device goes
+        p.click("text=Sign out")
+        self.assertEqual(self.db(p, "items.length"), 1)
+        self.assertIsNone(p.evaluate("localStorage.getItem('bsv.google.gdriveToken')"))
 
 
 class Sizes(App):

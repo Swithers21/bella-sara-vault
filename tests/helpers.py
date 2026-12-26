@@ -25,11 +25,14 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def site(listings=None):
-    """A copy of the app served on a free port (with eBay listings, in data/listings.json's layout, if given): (address, stop)"""
+def site(listings=None, locked=None):
+    """A copy of the app served on a free port: (address, stop). With eBay listings, in data/listings.json's layout, and
+    locked files (locked(folder) puts them there), if given; never the real ones"""
     root = tempfile.mkdtemp(prefix="bsv-")
     at = os.path.join(root, "site")
-    shutil.copytree(ROOT, at, ignore=shutil.ignore_patterns("tests", "tools", "source", ".git", ".github"))
+    shutil.copytree(ROOT, at, ignore=shutil.ignore_patterns("tests", "tools", "source", "locked", ".git", ".github"))
+    if locked:
+        locked(os.path.join(at, "locked"))
     with open(os.path.join(at, "data", "version.json")) as f:
         v = {"catalog": json.load(f)["catalog"]}
     if listings:

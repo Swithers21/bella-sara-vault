@@ -40,5 +40,7 @@ export async function takePictures(file, onStep) {
   return done;
 }
 export async function dropPictures() { have = new Set(); similar = new Set(); keep(); try { await caches.delete(CACHE); } catch (e) { /* (none) */ } nudge(); }
+// are they still on this device? (a phone short of room can clear them)
+export async function picsStillHere() { try { const id = [...have][0], c = await caches.open(CACHE); return !!(await c.match(new URL(picUrl(id), document.baseURI).href)); } catch (e) { return true; } }
 // one picture itself (for a wallpaper)
 export async function picBlob(id) { const c = await caches.open(CACHE), r = await c.match(new URL(picUrl(id), document.baseURI).href); return r ? r.blob() : null; }

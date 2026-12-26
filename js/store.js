@@ -160,7 +160,7 @@ export function takeIn(store, recs) {
   changed();
 }
 // settings both devices share, each with when it last changed (the newer one wins)
-const SHARED = ["looks", "shopOpts"];
+const SHARED = ["looks", "shopOpts", "filesCode"];
 export const sharedSettings = () => {
   const o = {};
   for (const k of SHARED) { o[k] = db.settings[k]; o[k + "Mod"] = db.settings[k + "Mod"] || 0; }

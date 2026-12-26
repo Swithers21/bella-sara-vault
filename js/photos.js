@@ -67,6 +67,8 @@ export function sent(rec, file) {
   if (now && now.v === rec.v) put("photos", Object.assign({}, now, {file}));
   else trashLater(file);   // (changed again while it was being sent: that copy isn't needed)
 }
+// (another Google account from now on: its Drive has none of them, so every picture here is sent again)
+export function sendAgain() { const l = db.photos.filter(r => r.file && pics.has(r.id) && pics.get(r.id).v === r.v); if (l.length) put("photos", l.map(r => Object.assign({}, r, {file: null}))); }
 // photos taken on another device whose pictures aren't here yet
 export const toFetch = () => db.photos.filter(r => r.file && (!pics.has(r.id) || pics.get(r.id).v !== r.v));
 export function fetched(rec, blob) {
