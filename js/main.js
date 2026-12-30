@@ -11,6 +11,7 @@ import {startSync} from "./sync.js";
 import {startPhotos} from "./photos.js";
 import {startPics} from "./pics.js";
 import {startFiles, useFiles} from "./locked.js";
+import {startTracker} from "./tracker.js";
 import {CardsScreen} from "./screens/cards.js";
 import {AddScreen} from "./screens/add.js";
 import {CardScreen} from "./screens/card.js";
@@ -97,7 +98,7 @@ function App() {
 
 // ---------- start ----------
 startPics();
-load().then(startPhotos).then(() => { startFiles(); return startSync(); });
+load().then(startPhotos).then(() => { startFiles(); startTracker(); return startSync(); });
 // (for checking the app: its storage and data, from the browser's console or a test)
 import * as store from "./store.js";
 import * as data from "./data.js";
@@ -108,7 +109,9 @@ import * as shops from "./shops.js";
 import * as pics from "./pics.js";
 import * as backup from "./backup.js";
 import * as locked from "./locked.js";
-window.bsv = {store, data, sync, photos, looks, shops, pics, backup, locked};
+import * as tracker from "./tracker.js";
+import * as bulk from "./bulk.js";
+window.bsv = {store, data, sync, photos, looks, shops, pics, backup, locked, tracker, bulk};
 keepPageStill();
 trackSpots();
 startLook();

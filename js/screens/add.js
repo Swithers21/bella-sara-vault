@@ -1,7 +1,8 @@
 // Adding: find a card, sticker, promo or product by its name, number or set, then say what condition, how many and where
 // it's kept. The search stays put, so a run of cards goes in quickly.
-import {html, useState, useEffect, Icon, Sleeve, money, cleanName, tileSub, toast, uid, round2, plural} from "../ui.js";
-import {useDb, put, setSetting} from "../store.js";
+import {html, useState, useEffect, Icon, Sleeve, money, cleanName, tileSub, toast, round2, plural} from "../ui.js";
+import {useDb, setSetting} from "../store.js";
+import {addCopies, nextToBulk, bulkOn, inBulk, BULK} from "../bulk.js";
 import {search, priceOf, CONDITIONS, useDataInfo, priceFrom} from "../data.js";
 import {back} from "../nav.js";
 
@@ -20,7 +21,7 @@ export function PlacePicker({value, onChange, label, placeholder}) {
   const [before, setBefore] = useState("");
   const [id] = useState(() => "place" + ++pickerN);
   const places = placesOf(store.items.concat(added.map(place => ({place}))));
-  const known = placesOf(store.items.concat(added.concat(value || []).map(place => ({place}))));
+  const known = placesOf(store.items.concat(added.concat(value || [], bulkOn() ? BULK : []).map(place => ({place}))));
   const tidy = t => { const v = t.trim().replace(/\s+/g, " "); return v ? places.find(x => x.toLowerCase() === v.toLowerCase()) || v : ""; };
   const write = t => { setDraft(t); onChange(tidy(t) || before); };
   const done = () => { const v = tidy(draft); if (v && !places.includes(v)) setAdded(added.concat(v)); onChange(v || before); setWriting(false); };
@@ -75,15 +76,17 @@ export function AddSheet({p, onClose, paid: asked, onAdded}) {
   const [cond, setCond] = useState(last.cond || "NM");
   const [qty, setQty] = useState(1);
   const [paid, setPaid] = useState(asked != null ? String(asked) : "");
-  const [place, setPlace] = useState(last.place || "");
+  // (one of this card is in its place already: another goes to Bulk, unless somewhere else is picked)
+  const [extra] = useState(() => nextToBulk(p.id));
+  const [place, setPlace] = useState(extra ? BULK : last.place || ""), [picked, setPicked] = useState(false);
+  const rest = !extra && qty > 1 && bulkOn() && !sealed && !inBulk({place}) ? qty - 1 : 0;
   const pr = priceOf(p);
   useEffect(() => { const k = e => e.key === "Escape" && onClose(); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
   const add = () => {
     const each = paid === "" ? null : round2(Math.max(0, +paid)), c = sealed ? "NM" : cond;
-    const same = store.items.find(x => x.pid === p.id && x.cond === c && (x.place || "") === place.trim() && (x.paid ?? null) === each);
-    const undo = put("items", same ? Object.assign({}, same, {qty: same.qty + qty}) : {id: uid(), pid: p.id, cond: c, qty, paid: each, place: place.trim(), note: "", added: new Date().toISOString()});
-    setSetting("lastAdd", {cond: sealed ? last.cond : cond, place: place.trim()});
-    toast("Added " + cleanName(p.name) + (qty > 1 ? " ×" + qty : ""), undo);
+    const got = addCopies({pid: p.id, cond: c, paid: each, place: place.trim(), note: "", added: new Date().toISOString()}, qty, extra && picked);
+    setSetting("lastAdd", {cond: sealed ? last.cond : cond, place: inBulk({place}) ? last.place || "" : place.trim()});
+    toast("Added " + cleanName(p.name) + (qty > 1 ? " ×" + qty : "") + (got.bulk ? ", " + got.bulk + " to Bulk" : inBulk({place}) ? " to Bulk" : ""), got.undo);
     if (onAdded) onAdded();
     onClose();
   };
@@ -99,7 +102,9 @@ export function AddSheet({p, onClose, paid: asked, onAdded}) {
         <div class="field"><span>How many</span><div class="stepper"><button type="button" aria-label="One fewer" onClick=${() => setQty(Math.max(1, qty - 1))}>−</button><output aria-live="polite">${qty}</output><button type="button" aria-label="One more" onClick=${() => setQty(qty + 1)}>+</button></div></div>
         <label class="field"><span>Paid each (optional)</span><input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$" value=${paid} onInput=${e => setPaid(e.target.value)}/></label>
       </div>
-      <${PlacePicker} value=${place} onChange=${setPlace} label="Where it's kept (optional)" placeholder="Like Treasures binder"/>
+      <${PlacePicker} value=${place} onChange=${v => { setPlace(v); setPicked(true); }} label="Where it's kept (optional)" placeholder="Like Treasures binder"/>
+      ${rest ? html`<p class="hint bulk-note">One goes ${place.trim() ? "in " + place.trim() : "in your collection"}, and the other ${rest === 1 ? "one goes" : rest + " go"} to Bulk.</p>`
+        : extra && inBulk({place}) ? html`<p class="hint bulk-note">You have one already, so ${qty === 1 ? "this one goes" : "these go"} to Bulk.</p>` : null}
       <button class="btn btn-ink btn-block" type="button" onClick=${add}>Add to collection${qty > 1 ? " (" + plural(qty, "copy", "copies") + ")" : ""}</button>
     </div>`;
 }

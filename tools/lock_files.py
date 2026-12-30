@@ -4,6 +4,8 @@
 Anyone can download what's in locked/, and nobody can open it without the code, so the code must never go in this
 repository. It's 12 letters and digits picked at random; a guess costs 600,000 rounds of SHA-256.
 Run: python tools/lock_files.py pictures.bsvpics collection.json code.txt    (a new code is made if code.txt isn't there)
+ or: python tools/lock_files.py add tracker tracker.json code.txt            (one more file, the rest left as they are, so
+                                                                              nobody's phone fetches the pictures again)
 Needs: pip install cryptography
 """
 import base64, hashlib, json, os, re, secrets, struct, sys
@@ -44,6 +46,21 @@ def parts(path):
     return out
 
 
+def add(name, data, code, out):
+    """One more locked file, with the lock the others have"""
+    with open(os.path.join(out, "index.json"), encoding="utf-8") as f:
+        index = json.load(f)
+    key = AESGCM(hashlib.pbkdf2_hmac("sha256", re.sub("[^0-9A-Z]", "", code.upper()).encode(), base64.b64decode(index["salt"]), index["iter"], 32))
+    check = base64.b64decode(index["check"])
+    key.decrypt(check[:12], check[12:], b"check")   # (the wrong code stops here)
+    iv, file = secrets.token_bytes(12), name + ".bin"
+    with open(os.path.join(out, file), "wb") as f:
+        f.write(iv + key.encrypt(iv, data, file.encode()))
+    index[name] = file
+    with open(os.path.join(out, "index.json"), "w", encoding="utf-8") as f:
+        json.dump(index, f, indent=0)
+
+
 def lock(pictures, collection, code, out):
     salt = secrets.token_bytes(16)
     key = AESGCM(hashlib.pbkdf2_hmac("sha256", re.sub("[^0-9A-Z]", "", code.upper()).encode(), salt, ROUNDS, 32))
@@ -76,6 +93,11 @@ def lock(pictures, collection, code, out):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "add":
+        with open(sys.argv[3], "rb") as f, open(sys.argv[4]) as c:
+            add(sys.argv[2], f.read(), c.read().strip(), os.path.join(ROOT, "locked"))
+        print("Added", sys.argv[2])
+        sys.exit()
     pics, coll, codefile = sys.argv[1:4]
     if not os.path.exists(codefile):
         with open(codefile, "w") as f:

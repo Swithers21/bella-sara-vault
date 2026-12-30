@@ -3,8 +3,8 @@
 // together, and switches to it whole (never half old, half new). The card list is kept by version. The card pictures
 // (js/pics.js) are only on the website locked (js/locked.js): opened on this device, they're handed out from here.
 const APP = "bsv-app-1", DATA = "bsv-data", PICS = "bsv-pics";
-const FILES = ["./", "index.html", "app.css", "manifest.webmanifest", "js/backup.js", "js/data.js", "js/google.js", "js/locked.js", "js/looks.js", "js/main.js",
-  "js/nav.js", "js/photos.js", "js/pics.js", "js/scan.js", "js/scroll.js", "js/shops.js", "js/store.js", "js/sync.js",
+const FILES = ["./", "index.html", "app.css", "manifest.webmanifest", "js/backup.js", "js/bulk.js", "js/data.js", "js/google.js", "js/locked.js", "js/looks.js", "js/main.js",
+  "js/nav.js", "js/photos.js", "js/pics.js", "js/scan.js", "js/scroll.js", "js/shops.js", "js/store.js", "js/sync.js", "js/tracker.js",
   "js/ui.js", "js/screens/add.js", "js/screens/appearance.js", "js/screens/binder.js", "js/screens/card.js",
   "js/screens/cards.js", "js/screens/filters.js", "js/screens/hunt.js", "js/screens/insights.js",
   "js/screens/photo.js", "js/screens/placeholders.js", "js/screens/rules.js", "js/screens/sets.js",

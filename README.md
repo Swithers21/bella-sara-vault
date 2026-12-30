@@ -8,6 +8,9 @@ set trackers that flip like a binder, and where to buy what's missing. Not conne
   `source/products.json`. `tools/build_data.py` turns them into `data/`.
 - **Locked**: `locked/` holds the card pictures and the starting collection, encrypted by `tools/lock_files.py`. The app
   opens them with a code, which is never in here. Nobody's collection or pictures are in here any other way.
+- **The tracker**: `js/tracker.js` reads how many of each card the Google Sheet says, straight from Google (the sheet has
+  to be open to anyone with its link; which one it is comes locked too). It never writes to it. `js/bulk.js` keeps one of
+  each card in its place and sends extras to Bulk.
 - **Google sign-in**: `js/google.js` says which Google project the app signs in with. The collection is kept in the Drive
   of whoever signs in.
 - **eBay's live listings**: once eBay approves an account for its Buy API, add the secrets `EBAY_CLIENT_ID` and

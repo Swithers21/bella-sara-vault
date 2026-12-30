@@ -1,14 +1,16 @@
 // Settings: how it looks, your files (card pictures, a backup, a collection brought in), sync between devices, and where
 // the values and the shops' listings come from.
 import {html, useState, useRef, Icon, plural, toast, fmtDate} from "../ui.js";
-import {useDb} from "../store.js";
-import {useDataInfo} from "../data.js";
+import {useDb, setSetting} from "../store.js";
+import {useDataInfo, setNow} from "../data.js";
 import {back} from "../nav.js";
 import {readLook, setLook} from "../looks.js";
 import {lookName} from "./appearance.js";
 import {signIn, turnOff, syncNow, useSync, autoSignIn, setAutoSignIn, turnedDown} from "../sync.js";
 import {picCount} from "../pics.js";
-import {useFiles, unlock, tidyCode, dropFiles, carryOn} from "../locked.js";
+import {useFiles, unlock, tidyCode, dropFiles, carryOn, haveCode} from "../locked.js";
+import {useTracker, check, setFollowing, answer} from "../tracker.js";
+import {bulkOn, loose, sendExtras} from "../bulk.js";
 import {saveBackup, takeFile} from "../backup.js";
 
 const TEXT = [["smaller", "Smaller"], ["normal", "Normal"], ["larger", "Larger"], ["largest", "Largest"]];
@@ -74,12 +76,50 @@ export function SettingsScreen() {
       ${pics ? html`<button class="btn btn-quiet" type="button" onClick=${async () => { await dropFiles(); toast("Card pictures removed from this device"); }}>Remove the pictures</button>` : null}</div>
     ${bring.status}
     <${SyncSection}/>
+    <${TrackerSection}/>
+    <${ExtrasSection}/>
     <section class="section-h"><h2>Values and listings</h2></section>
     <p class="hint" style="margin-top:0">${data.ready ? "Values come from your tracker's eBay prices (" + fmtDate(data.valued) + "): what a card last sold for, else what it's listed at, else an estimate from cards like it. Set your own on any card's page."
       : data.error ? "The card list couldn't load: " + data.error + ". It loads again when you reopen the app online." : "Loading the card list…"}</p>
     <p class="hint">${data.live ? "eBay is connected: what's for sale was last checked " + new Date(data.live).toLocaleString("en-US", {dateStyle: "medium", timeStyle: "short"}) + "."
       : "eBay's live listings aren't connected yet, so the Shop opens eBay at the right search instead. Amazon always works that way."}</p>
     <p class="hint">${data.ready ? data.cards.toLocaleString() + " cards and extras and " + data.products + " products in " + data.sets + " sets. " : ""}Set facts are from collectors' work on the Bella Sara Wiki. This is a private fan-made collection app, not connected with the makers of Bella Sara.</p>`;
+}
+
+// following the Google Sheet: what it's doing, and what to do when it can't be read
+function TrackerSection() {
+  const t = useTracker();
+  if (!haveCode()) return null;
+  const when = t.last ? "Last read " + new Date(t.last).toLocaleString("en-US", {dateStyle: "medium", timeStyle: "short"}) + ". " : "";
+  const words = {
+    off: "Not followed. The counts in the sheet don't change anything here.",
+    none: "Looking for the tracker…", looking: "Reading the tracker…",
+    waiting: "It's read once Google Drive has synced.",
+    on: when + "Change Have or Qty in the sheet, and it shows here the next time the app opens. Changes made here don't go back to the sheet.",
+    ask: "The tracker now has " + plural(t.fewer, "fewer copy", "fewer copies") + " than last time. Take them out here too?",
+    offline: when + "No connection just now. It's read again when you're back online.",
+    trouble: when + "The tracker couldn't be read just now. It tries again by itself."
+  }[t.state];
+  return html`<section class="section-h"><h2>Master Set Tracker</h2></section>
+    ${t.state === "shut" ? html`<div class="tracker-shut" role="status"><p>The app can't open the sheet yet. It only needs to be allowed to look:</p>
+        <ol><li>Open the tracker in Google Sheets and tap <b>Share</b>.</li><li>Under <b>General access</b>, change Restricted to <b>Anyone with the link</b>, and leave it on <b>Viewer</b>.</li><li>Come back here and tap Read it now.</li></ol></div>`
+      : html`<p class="hint" style="margin-top:0" role="status">${words}</p>`}
+    <div class="btn-row" style="margin-top:8px">
+      ${t.state === "ask" ? html`<button class="btn btn-ink" type="button" onClick=${() => answer(true)}>Take them out</button><button class="btn" type="button" onClick=${() => answer(false)}>Keep them</button>`
+        : t.state === "off" ? html`<button class="btn" type="button" onClick=${() => setFollowing(true)}>Follow the tracker</button>`
+        : html`<button class=${"btn" + (t.state === "shut" ? " btn-ink" : "")} type="button" disabled=${t.state === "looking"} onClick=${() => check(true)}>Read it now</button>
+          ${t.link ? html`<a class="btn" href=${t.link} target="_blank" rel="noopener"><${Icon} name="link"/>Open the sheet</a>` : null}
+          <button class="btn btn-quiet" type="button" onClick=${() => setFollowing(false)}>Stop following</button>`}</div>
+    ${t.state === "on" && t.odd.length ? html`<p class="hint">${plural(t.odd.length, "row")} in the sheet ${t.odd.length === 1 ? "doesn't" : "don't"} match a card here, so ${t.odd.length === 1 ? "it's" : "they're"} left out: ${t.odd.slice(0, 5).map(x => (setNow(x[0]) || {}).name + " " + x[1]).join(", ")}${t.odd.length > 5 ? " and more" : ""}.</p>` : null}`;
+}
+// extras to Bulk by themselves, or not
+function ExtrasSection() {
+  const on = bulkOn(), n = on ? loose() : 0;
+  return html`<section class="section-h"><h2>Extra copies</h2></section>
+    <div class="seg" role="group" aria-label="Extra copies"><button type="button" class="chip" aria-pressed=${on} onClick=${() => setSetting("bulk", "on")}>Go to Bulk</button>
+      <button type="button" class="chip" aria-pressed=${!on} onClick=${() => setSetting("bulk", "off")}>Stay where I add them</button></div>
+    <p class="hint">${on ? "One of each card stays in its place, and any more go to Bulk by themselves. A copy you move somewhere else stays there." : "Every copy goes where you say when you add it."}</p>
+    ${n ? html`<div class="btn-row" style="margin-top:8px"><button class="btn" type="button" onClick=${() => { const got = sendExtras(); toast("Moved " + plural(got.n, "extra copy", "extra copies") + " to Bulk", got.undo); }}>Move ${plural(n, "extra copy", "extra copies")} to Bulk</button></div>` : null}`;
 }
 
 // sync between your devices: what it's doing, and the buttons

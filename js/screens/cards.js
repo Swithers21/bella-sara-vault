@@ -11,6 +11,7 @@ import {CodeBox} from "./settings.js";
 import {faceOf} from "../looks.js";
 import {FilterSheet, applyFilters, activeChips, filterCount} from "./filters.js";
 import {useSync, signIn} from "../sync.js";
+import {inBulk} from "../bulk.js";
 
 // [key, chip, the order in words, turned round]
 export const SORTS = [
@@ -108,13 +109,14 @@ export function CardsScreen() {
   const [sending, setSending] = useState(false);
   const filter = db.settings.cardsFilter || {}, nFilters = filterCount(filter), setFilter = v => setSetting("cardsFilter", filterCount(v) ? v : null);
   const worth = useMemo(() => {
-    let now = 0, copies = 0, best = null;
+    let now = 0, copies = 0, best = null, bulk = 0;
     for (const o of owned) {
       copies += o.item.qty;
+      if (inBulk(o.item)) bulk += o.item.qty;
       now += o.total;
       if (o.value != null && (!best || o.value > best.value)) best = o;
     }
-    return {now, copies, best};
+    return {now, copies, best, bulk};
   }, [owned]);
   // (today's value, for the line under the total; once every card's price is here)
   const allIn = owned.length && owned.every(o => o.p);
@@ -150,7 +152,7 @@ export function CardsScreen() {
     <section class="worth" aria-label="What your collection is worth">
       <div class="worth-value">${moneyBig(worth.now)}</div>
       <a class="spark-link" href="#/value" aria-label="Your collection's value over time"><${Spark} points=${history} label="Your collection's value over time"/></a>
-      <div class="worth-sub">${plural(worth.copies, "card")} in your collection</div>
+      <div class="worth-sub">${plural(worth.copies, "card")} in your collection${worth.bulk ? html`, <button class="link" type="button" onClick=${() => setFilter(Object.assign({}, filter, {place: ["Bulk"]}))}>${worth.bulk.toLocaleString()} in Bulk</button>` : null}</div>
     </section>
     ${best && best.p ? html`<a class="trophy" href=${"#/card/" + best.p.id + "?copy=" + best.item.id}>
       <${Sleeve} p=${best.p} eager/>
@@ -258,7 +260,7 @@ function SortSheet({sort, rev, onPick, onClose}) {
 export function Tile({o}) {
   const {item, p, value} = o;
   return html`<a class="tile" href=${p ? "#/card/" + p.id + "?copy=" + item.id : null}>
-    <${Sleeve} p=${p} qty=${item.qty}/>
+    <${Sleeve} p=${p} qty=${item.qty}/>${inBulk(item) ? html`<span class="tile-bulk">Bulk</span>` : null}
     <div class="tile-meta"><div class="tile-name">${p ? cleanName(p.name) : "…"}</div>
       <div class="tile-sub">${p ? tileSub(p) : ""}</div><div class="tile-price">${value != null ? money(value) : ""}</div></div></a>`;
 }

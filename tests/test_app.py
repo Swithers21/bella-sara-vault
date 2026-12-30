@@ -78,7 +78,7 @@ class Collection(App):
         p.click(".sheet >> text=Lightly Played")
         p.click(".sheet [aria-label='One more']")
         p.click(".sheet >> text=Add to collection")
-        self.assertEqual(p.evaluate("bsv.store.db.items.map(x => [bsv.data.productNow(x.pid).name, x.cond, x.qty])"), [["Mikiko", "LP", 2]])
+        self.assertEqual(p.evaluate("bsv.store.db.items.map(x => [bsv.data.productNow(x.pid).name, x.cond, x.qty, x.place])"), [["Mikiko", "LP", 1, ""], ["Mikiko", "LP", 1, "Bulk"]])
         value = p.evaluate("bsv.data.priceOf(bsv.data.productNow(bsv.store.db.items[0].pid)).m")
         self.go(p, "#/cards", ".worth-value")
         self.assertEqual(p.inner_text(".worth-value"), "$%.2f" % round(value * .8 * 2, 2))

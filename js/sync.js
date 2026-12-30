@@ -100,6 +100,7 @@ export function signIn(choose) {
   });
 }
 export function turnOff() {
+  caughtUp = false;
   keep(LINK_KEY, {on: false});
   try { localStorage.removeItem(ACCOUNT_KEY); } catch (e) { /* ignore */ }
   try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
@@ -231,6 +232,11 @@ export function merge(mine, theirs) {
 }
 
 let running = null, again = null;
+// has this device caught up with the others since it was opened? And someone to tell each time it has (tracker.js)
+let caughtUp = false;
+const told = new Set();
+export const syncedNow = () => caughtUp;
+export const onSync = f => { told.add(f); };
 export function syncNow() {
   if (!read(LINK_KEY, {}).on) return Promise.resolve();
   // (asked while one is under way: one more right after it, to take what changed meanwhile across; this waits for that)
@@ -274,6 +280,8 @@ export function syncNow() {
       keep(LINK_KEY, {on: true, fileId, last, who});
       wanted = false;
       setStatus({state: "on", last, who, error: null});
+      caughtUp = true;
+      setTimeout(() => told.forEach(f => f()), 0);
     } catch (e) {
       if (e.signedOut) wanted = true;
       setStatus(e.signedOut ? {state: "paused"} : {state: "trouble", error: e.message || String(e)});
@@ -324,7 +332,7 @@ export function busy() {
   return [...document.querySelectorAll("input[type=search]")].some(i => i.value.trim());
 }
 // (a quick look that Google answers at all, so a bad connection doesn't leave you on an error page)
-function reachable(ms) {
+export function reachable(ms) {
   return new Promise(resolve => {
     const k = setTimeout(() => resolve(false), ms);
     fetch("https://www.google.com/generate_204", {mode: "no-cors", cache: "no-store"}).then(() => { clearTimeout(k); resolve(true); }, () => { clearTimeout(k); resolve(false); });

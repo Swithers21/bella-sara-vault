@@ -1,7 +1,7 @@
 // The card pictures and the starting collection, kept on the website locked (locked/, made by tools/lock_files.py): anyone
 // can visit the site, but only someone with the code can open them. Typed once: this device fetches and opens them all,
 // and with sync on the code goes to your other devices through your own Google Drive, so they fetch theirs by themselves.
-//   locked/index.json {v, salt, iter, check, start (the collection), pics (how many), parts: [[file, pictures, its fingerprint]]}
+//   locked/index.json {v, salt, iter, check, start (the collection), tracker (which sheet it is), pics (how many), parts: [[file, pictures, its fingerprint]]}
 //   each file: 12 bytes for the lock, then a picture file (pics.js) locked with AES-GCM, its own name part of the lock
 import {useState, useEffect} from "./ui.js";
 import {db, setSetting, subscribe} from "./store.js";
@@ -92,6 +92,14 @@ export function carryOn(index, key) {
     say({state: "idle"});
   })().catch(e => say({state: "trouble", error: e.name === "OperationError" ? "The code has changed. Type the new one in Settings." : e.message || String(e)})).finally(() => { running = null; });
   return running;
+}
+// one of the other locked files, as text (which sheet the tracker is: tracker.js); null if there isn't one, or no code
+export const haveCode = () => read().code || "";
+export async function openLocked(name) {
+  const code = haveCode();
+  if (!code) return null;
+  const index = await getIndex();
+  return index[name] ? new TextDecoder().decode(await getFile(await keyFor(index, code), index[name])) : null;
 }
 // taken away on this device (and not fetched again until asked)
 export async function dropFiles() { keep(Object.assign(read(), {off: true, done: []})); await dropPictures(); say({state: "idle"}); }

@@ -8,6 +8,7 @@ import {ShopButtons, LiveList} from "./shop.js";
 import {back} from "../nav.js";
 import {AddSheet, PlacePicker} from "./add.js";
 import {PhotoSheet} from "./photo.js";
+import {addCopies, bulkOn, inBulk} from "../bulk.js";
 import {ownPhoto} from "../photos.js";
 import {useWallpaper, artOf} from "./appearance.js";
 
@@ -150,7 +151,14 @@ function MoveSheet({p, copies, start, onClose}) {
 function EditSheet({p, c, onClose}) {
   const [qty, setQty] = useState(c.qty), [cond, setCond] = useState(c.cond), [note, setNote] = useState(c.note || "");
   const [place, setPlace] = useState(c.place || ""), [paid, setPaid] = useState(c.paid == null ? "" : String(c.paid));
-  const save = () => { toast("Saved", put("items", Object.assign({}, c, {qty, cond, place: place.trim(), paid: paid === "" ? null : round2(+paid), note: note.trim()}))); onClose(); };
+  // (more of a card that's in its place: the extra ones go to Bulk)
+  const extra = bulkOn() && p.kind !== "sealed" && !inBulk({place}) ? Math.max(0, qty - c.qty) : 0;
+  const save = () => {
+    const rec = Object.assign({}, c, {qty: qty - extra, cond, place: place.trim(), paid: paid === "" ? null : round2(+paid), note: note.trim()});
+    const undo = put("items", rec), more = extra ? addCopies(Object.assign({}, rec, {note: "", added: new Date().toISOString()}), extra) : null;
+    toast(extra ? "Saved. " + plural(extra, "copy", "copies") + " added to Bulk" : "Saved", () => { if (more) more.undo(); undo(); });
+    onClose();
+  };
   const drop = () => { toast("Removed " + plural(c.qty, "copy", "copies") + " of " + cleanName(p.name), remove("items", c.id)); onClose(); };
   return html`<div class="scrim" onClick=${onClose}></div>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="editTitle">
@@ -161,6 +169,7 @@ function EditSheet({p, c, onClose}) {
         <div class="field"><span>How many</span><div class="stepper"><button type="button" aria-label="One fewer" onClick=${() => setQty(Math.max(1, qty - 1))}>−</button><output>${qty}</output><button type="button" aria-label="One more" onClick=${() => setQty(qty + 1)}>+</button></div></div>
         <label class="field"><span>Paid each</span><input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$" value=${paid} onInput=${e => setPaid(e.target.value)}/></label>
       </div>
+      ${extra ? html`<p class="hint bulk-note">The ${extra === 1 ? "extra one goes" : extra + " extra ones go"} to Bulk.</p>` : null}
       <${PlacePicker} value=${place} onChange=${setPlace} label="Where it's kept" placeholder="Like Treasures binder"/>
       <label class="field"><span>Note</span><input class="input" value=${note} maxlength="200" placeholder="Like: from the birthday tin" onInput=${e => setNote(e.target.value)}/></label>
       <div class="btn-row"><button class="btn btn-ink" type="button" onClick=${save}>Save</button><button class="btn btn-quiet" type="button" onClick=${drop}><${Icon} name="trash"/>Remove</button></div>
